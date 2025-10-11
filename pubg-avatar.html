@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PUBG Style 3D Prototype Generator</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/exporters/GLTFExporter.js"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #111 0%, #000 100%);
+      font-family: Arial, sans-serif;
+      color: #fff;
+      text-align: center;
+    }
+    #ui {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(90deg, #ff9800, #f44336);
+      color: #fff;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(255, 140, 0, 0.6);
+      transition: all 0.3s ease;
+    }
+    button:hover { transform: scale(1.05); }
+    iframe {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      border: none;
+      display: none;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <button id="uploadBtn">📷 Upload Image</button>
+    <button id="generateBtn">⚙️ Generate 3D</button>
+    <button id="downloadBtn">⬇️ GLB</button>
+  </div>
+
+  <iframe id="rpmFrame" allow="camera *; microphone *"></iframe>
+  <div id="container"></div>
+
+  <script>
+    // Setup Three.js scene
+    const container = document.getElementById("container");
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    container.appendChild(renderer.domElement);
+
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(1, 1, 2);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0x404040, 1.5));
+
+    camera.position.z = 2;
+    let avatar = null;
+    let avatarURL = "";
+
+    // Animation loop
+    function animate() {
+      requestAnimationFrame(animate);
+      if (avatar) avatar.rotation.y += 0.01;
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // Ready Player Me iframe
+    const iframe = document.getElementById("rpmFrame");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const generateBtn = document.getElementById("generateBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    // Step 1: Upload button - just opens Ready Player Me avatar creator
+    uploadBtn.onclick = () => {
+      iframe.src = "https://readyplayer.me/avatar?frameApi";
+      iframe.style.display = "block";
+    };
+
+    // Step 2: Listen for avatar export
+    window.addEventListener("message", async (event) => {
+      if (event.data.source !== "readyplayerme") return;
+      if (event.data.eventName === "v1.avatar.exported") {
+        avatarURL = event.data.data.url;
+        iframe.style.display = "none";
+        loadAvatar(avatarURL);
+      }
+    });
+
+    // Step 3: Generate 3D (load the avatar)
+    function loadAvatar(url) {
+      const loader = new THREE.GLTFLoader();
+      loader.load(url, (gltf) => {
+        if (avatar) scene.remove(avatar);
+        avatar = gltf.scene;
+        avatar.scale.set(1.5, 1.5, 1.5);
+        scene.add(avatar);
+      }, undefined, (err) => {
+        console.error("Error loading avatar:", err);
+      });
+    }
+
+    generateBtn.onclick = () => {
+      if (avatarURL) {
+        loadAvatar(avatarURL);
+      } else {
+        alert("Please upload or create an avatar first!");
+      }
+    };
+
+    // Step 4: Download GLB
+    downloadBtn.onclick = () => {
+      if (!avatar) return alert("Generate a 3D model first!");
+      const exporter = new THREE.GLTFExporter();
+      exporter.parse(
+        avatar,
+        (gltf) => {
+          const blob = new Blob([gltf instanceof ArrayBuffer ? gltf : JSON.stringify(gltf)], { type: "model/gltf-binary" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = "avatar.glb";
+          a.click();
+        },
+        { binary: true }
+      );
+    };
+
+    // Responsive resize
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
